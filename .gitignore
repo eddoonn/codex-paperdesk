@@ -1,0 +1,19 @@
+# All session state, raw market data, and exports stay local by default.
+data/*
+!data/replays.json.gz
+!data/quarter_votes.json
+!data/pilot_votes.json
+*.tmp
+*.log
+*.zip
+.env*
+*.pem
+*.key
+*.sqlite*
+__pycache__/
+*.py[cod]
+.venv/
+*.local*
+.vscode/
+.idea/
+.DS_Store

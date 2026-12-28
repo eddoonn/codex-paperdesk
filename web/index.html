@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PaperDesk · Paper trading</title><link rel="icon" href="/mark.svg"><link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<header><div class="wrap bar">
+  <div class="brand"><img src="/mark.svg" width="29" height="29" alt=""><h1>PaperDesk</h1></div>
+  <nav aria-label="Workspace"><button id="forward" aria-pressed="true">Paper session</button><button id="past" aria-pressed="false">Replays</button></nav>
+  <div class="actions"><span class="badge">PAPER ONLY</span>
+    <button id="settings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M12 2l8 3v6q0 7-8 11-8-4-8-11V5z"/><path d="m8 11 3 3 5-5"/></svg>Rules</button>
+  </div>
+</div></header>
+<main class="wrap">
+  <div id="warning" role="status" hidden></div>
+  <div class="subhead"><div class="inline"><h2 id="title">Forward test</h2><div id="books" class="switch" hidden></div></div>
+    <div class="inline minor" id="feed" role="status">Connecting to the local desk…</div>
+  </div>
+  <div id="selector" hidden></div>
+  <section id="compare" aria-label="Account comparison" hidden></section>
+  <div id="dash" hidden>
+    <section id="numbers" aria-label="Account metrics" class="box"></section>
+    <div class="panels">
+      <section class="box chart">
+        <div class="heading"><div><h3 id="chartTitle">Market</h3><div id="chartSub" class="minor"></div></div>
+          <div id="period" class="switch" aria-label="Chart range"></div></div>
+        <div id="plot"><canvas tabindex="0" id="canvas" role="img" aria-label="Price chart"></canvas><div hidden id="tip"></div></div>
+        <div id="chartFoot" class="minor"></div>
+      </section>
+      <section id="rail" class="box" aria-label="Strategy details"></section>
+    </div>
+    <section class="box log">
+      <div class="heading"><nav id="tabs" aria-label="Session records"></nav><a id="download" download><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M10 2v11m-5-5 5 5 5-5M3 13v4h14v-4"/></svg>Trades CSV</a></div>
+      <div id="records"></div>
+    </section>
+    <footer><span id="source">Hyperliquid perpetuals · 5-minute candles · UTC</span><span>Simulated fills only · No exchange account</span></footer>
+  </div>
+</main>
+<dialog id="rules" aria-labelledby="rulesTitle">
+  <div class="heading"><h2 id="rulesTitle">Trading rules</h2><button id="close" aria-label="Close rules">×</button></div>
+  <p>Each book starts with <b>$150 in virtual cash</b>. The desk has no access to a wallet or an exchange account.</p>
+  <h3>When a setup qualifies</h3>
+  <p>Every five minutes, check SOL, SUI and HYPE. The close must break the previous 15-minute high or low. Volume must reach 2.5× the previous six bars’ average, and BTC’s 15-minute move must agree or be flat.</p>
+  <p>The highest volume multiple wins a tie between coins. Only one position can be open. An accepted signal waits one full bar before the simulated entry. Results appear after each candle closes.</p>
+  <h3>How losses are limited</h3>
+  <p>Size targets 0.5% account risk at a 1.5% stop, with a 2.5% target. Exposure stays below account equity. A 10% drawdown blocks new entries. Gaps and funding can increase losses.</p>
+  <p>Each fill includes 0.045% fees and 0.03% adverse slippage. Funding uses published settlement rates. If both exits are touched within a candle, the stop takes priority. Replays close open trades at the end.</p>
+  <h3>Codex review</h3>
+  <p id="codexInfo"></p><p>The 36-hour Codex replay uses sequential chat decisions. The three-month study uses anonymous, shuffled batches reviewed by Codex CLI. Live reviews evaluate one setup at a time.</p>
+  <p id="alertsInfo"></p>
+  <div class="stop"><span>Stopping saves progress and ends local polling.</span><button id="stop">Stop desk</button></div>
+</dialog>
+<script src="/app.js"></script>
+</body></html>

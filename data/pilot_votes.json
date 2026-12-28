@@ -1,0 +1,62 @@
+{
+  "1797379800-SUI": [
+    "Accept",
+    "Close near the low, clear range break and BTC down 0.28%."
+  ],
+  "1797388800-SOL": [
+    "Accept",
+    "Price finished near the high above the range with 3.82x volume and rising BTC."
+  ],
+  "1797412800-SUI": [
+    "Reject",
+    "Price bounced off the low and the candle span exceeds the 1.5% stop distance."
+  ],
+  "1797416100-HYPE": [
+    "Accept",
+    "Strong volume and a close near the top of the candle with broad BTC support."
+  ],
+  "1797426900-HYPE": [
+    "Accept",
+    "Close at the low more than 0.5% below support with almost 4x volume."
+  ],
+  "1797440700-SUI": [
+    "Reject",
+    "The upper wick is longer than the breakout distance and the close barely cleared resistance."
+  ],
+  "1797443700-SOL": [
+    "Reject",
+    "Lower wick exceeds the break below the floor and BTC is only modestly down."
+  ],
+  "1797445200-HYPE": [
+    "Reject",
+    "The rebound from the low recovered most of the breakout despite elevated volume."
+  ],
+  "1797446400-HYPE": [
+    "Accept",
+    "Clear recovery above resistance with a close near the high and strong BTC confirmation."
+  ],
+  "1797466500-SUI": [
+    "Reject",
+    "BTC is nearly flat and the break is less than 0.01% below the floor."
+  ],
+  "1797467700-HYPE": [
+    "Accept",
+    "Volume above 7x and decisive close above resistance near the high as BTC advances."
+  ],
+  "1797477000-HYPE": [
+    "Accept",
+    "Small wick and close at the high with BTC up 0.36% offset the marginal volume pass."
+  ],
+  "1797492000-HYPE": [
+    "Accept",
+    "A close well above the range with almost no upper wick and supportive BTC."
+  ],
+  "1797500700-HYPE": [
+    "Reject",
+    "BTC rose just 0.07% and HYPE retraced about 28% of the candle range from its high."
+  ],
+  "1797503700-SOL": [
+    "Accept",
+    "Volume above 25x, a wide break with a strong close and BTC up 0.84%."
+  ]
+}
