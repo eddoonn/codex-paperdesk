@@ -30,7 +30,7 @@ async function poll(){
   if(stopped || pending)return;
   pending=true;
   try{
-    if(!runs){runs=await get("/runs"); if(runs.assisted)archive="assisted"}
+    if(!runs){runs=await get("/runs"); if(runs.sixRules)archive="sixRules";else if(runs.assisted)archive="assisted"}
     feed=await get("/state");
     const stamp=[feed.status,feed.live?.asof,feed.lastFetch,feed.codex,feed.alerts].join();
     warn(feed.message);
@@ -70,15 +70,26 @@ function marketPanel(){
   const p=run.position, q=run.pending;
   let info=div("Position",'<span class="pill">Flat</span>')+'<p>Waiting for a confirmed breakout.</p>';
   if(run.paused)info=div("Entries","Paused")+'<p>Drawdown limit reached.</p>';
-  if(q)info=div("Planned",q.symbol+" "+side(q.side))+'<p>Entry at '+time(q.t+300)+' UTC · Confirmed after the candle closes</p>';
+  if(q)info=div("Planned",q.symbol+" "+side(q.side))+'<p>Entry at '+time(q.t+300)+' UTC · '+(q.confirm&&!q.confirmed?"Waiting for breakout confirmation":"Pending fill")+'</p>';
   if(p)info=div(p.symbol+" "+side(p.side)+" · "+p.size,color(p.unrealized,change(p.unrealized)))+
     div("Entry",price(p.entry))+div("Stop / target",price(p.stop)+" / "+price(p.target));
+  if(feed.trend){
+    const v=feed.trend.btc7,d=v>=.02?"Long":v<=-.02?"Short":"Neutral";
+    info+=div("BTC · 7 days",d+" · "+pct(v,1))+div(symbol+" · 24h",symbol==="HYPE"?"Excluded":pct(feed.trend.daily[symbol],1));
+  }
+  if(screen==="ai"){
+    const note=run.reviewAt&&run.reviewAt>=feed.reviewCheckAt?run.reviewStatus:
+      feed.reviewCheck?"Test "+feed.reviewCheck:run.reviewStatus||"Waiting for a setup";
+    info+=div("Reviewer",esc(note));
+    if(run.calls>=6)info+='<p>Review limit reached until 00:00 UTC.</p>';
+    else if(run.reviewAfter>run.asof)info+='<p>Review paused until '+time(run.reviewAfter)+' UTC.</p>';
+  }
   return '<div class="heading"><h3>Watchlist</h3><small>3h change</small></div>'+coins+
     '<div class="info">'+div("BTC · 15 min",color(btc,(btc>0?"+":"")+pct(btc)))+'</div><div class="info">'+info+'</div>';
 }
 function replayPanel(){
   const m=run.stats;
-  const quarter=["quarter","assisted"].includes(archive);
+  const quarter=["quarter","assisted","sixRules","sixCodex"].includes(archive);
   const line=(k,v)=>'<div class="compare">'+k+'<b>'+v+'</b></div>';
   const pilot=["review","base"].includes(archive);
   const details=pilot?div("Rules",color(runs.base.stats.pnl,change(runs.base.stats.pnl)))+
@@ -88,7 +99,7 @@ function replayPanel(){
         const v=run.trades.filter(x=>x.symbol===s).reduce((a,b)=>a+b.net,0);
         return div(s,color(v,change(v)));
       }).join("");
-  const study=div("Venue","Binance USD-M")+div("Review",archive==="assisted"?"Codex batches":"Fixed rules")+
+  const study=div("Venue","Binance USD-M")+div("Review",["assisted","sixCodex"].includes(archive)?"Codex batches":"Fixed rules")+
     '<p>'+(run.paused?"10% drawdown brake engaged. New entries stopped at "+stamp(run.brakeAt)+" UTC.":"No drawdown pause.")+'</p>';
   return '<div class="heading"><h3>Replay details</h3><small>USD</small></div>'+
     line("Gross after slippage",change(m.pnl+m.fees-m.funding))+line("Trading fees",money(-m.fees))+
@@ -98,16 +109,17 @@ function replayPanel(){
 function compare(){
   const past=isPast();
   const q=["quarter","assisted"].includes(archive);
-  const keys=past?(q?["quarter","assisted"]:["base","review"]):["live","ai"];
+  const six=["sixRules","sixCodex"].includes(archive);
+  const keys=past?(six?["sixRules","sixCodex"]:q?["quarter","assisted"]:["base","review"]):["live","ai"];
   const data=past?runs:feed;
   const box=$("compare");
-  box.hidden=!data[keys[1]]||(past&&!q&&!["base","review"].includes(archive));
+  box.hidden=!data[keys[1]]||(past&&!q&&!six&&!["base","review"].includes(archive));
   if(box.hidden)return;
   box.innerHTML=keys.map((key,i)=>{
     const b=data[key],m=b.stats,p=b.position,active=key===(past?archive:screen);
     const pos=b.paused?"Brake active":p?p.symbol+" "+side(p.side):b.pending?"Pending":"Flat";
-    const counts=b.signals.filter(s=>["Accept","Reject"].includes(s.decision)).length;
-    const label=past?(q?"Binance · 3 months":"Hyperliquid · 36h"):"Since "+stamp(b.start);
+    const counts=b.stats.reviews??b.signals.filter(s=>["Accept","Reject"].includes(s.decision)).length;
+    const label=past?(six?"Adaptive · 6 months":q?"Binance · 3 months":"Hyperliquid · 36h"):"Since "+stamp(b.start);
     const detail=past?(i?counts+" reviews":"Baseline"):pos;
     const extra=!past&&i?" · "+(b.calls||0)+"/6 calls":!past?" · "+(b.bars||0)+" bars":"";
     return button(key,'<span class="bookname">'+(i?"Codex":"Rules")+'<small>'+label+'</small></span>'+
@@ -115,11 +127,38 @@ function compare(){
        '<span class="bookdetail">'+detail+'<small>'+m.closed+' closed'+extra+'</small></span>',active,"box book");
   }).join("");
 }
+function studyPanel(past){
+  const study=runs.sixRules?.study, el=$("study");
+  el.hidden=!past||!study||!["sixRules","sixCodex"].includes(archive);
+  if(el.hidden||el.children.length)return;
+  const returns=v=>color(v,(v>0?"+":"")+pct(v));
+  const table=(head,rows)=>'<div class="study-scroll"><table><thead><tr>'+head.map(s=>'<th>'+s+'</th>').join("")+
+    '</tr></thead><tbody>'+rows.map(r=>'<tr>'+r.map(x=>'<td>'+x+'</td>').join("")+'</tr>').join("")+'</tbody></table></div>';
+  const rows=Object.entries(study.periods).map(([k,w])=>[
+    {full:"6 months",bull:"Bull",bear:"Bear"}[k],date(w.start)+" – "+date(w.end),
+    returns(w.btc),returns(w.runs.original.Rules.roi),returns(w.runs.original.Codex.roi),
+    returns(w.runs.adaptive.Rules.roi),returns(w.runs.adaptive.Codex.roi)]);
+  const labels={original:"Original",short:"Short only",all:"Adaptive with HYPE",adaptive:"Adaptive without HYPE"};
+  const changes=Object.entries(study.periods.full.runs).map(([key,b])=>[labels[key],...[b.Rules,b.Codex].flatMap(x=>[returns(x.roi),x.closed,pct(x.dd)])]);
+  const months=study.months.map(x=>[date(x.start)+" – "+date(x.end),returns(x.btc),returns(x.Rules),returns(x.Codex)]);
+  const match=study.matched;
+  const shadow=match?'<h3>How Codex classified the rules trades</h3>'+
+    table(["Saved decision","Rules trades","Wins","Net P&L"],[["Accept",match.accept],["Reject",match.reject]].map(([label,x])=>[label,x.count,x.wins,color(x.net,change(x.net))]))+
+    '<p>This comparison applies the saved reviews to trades the rules account took. It keeps the rules account’s fills and position sizes. The separate Codex simulation has its own limits, timing and balance.</p>':"";
+  el.innerHTML='<h3>Bull and bear comparison <small>· 2026 · USD after costs</small></h3>'+
+    table(["Window","Dates · UTC","BTC","Original rules","Original Codex","Adaptive rules","Adaptive Codex"],rows)+
+    '<p>Each row starts with $150 per account. The six-month Codex account stopped opening positions on 30 October after a 10% drawdown. The fresh bear account could keep trading. BTC direction labels describe each quarter after the fact.</p>'+
+    '<details><summary>Strategy changes, costs and monthly results</summary>'+
+    table(["Six months","Rules","Trades","Drawdown","Codex","Trades","Drawdown"],changes)+
+    '<p>With twice the fees and slippage, adaptive rules returned '+returns(study.stress.Rules.roi)+' and Codex returned '+returns(study.stress.Codex.roi)+'. The drawdown brake can change which trades occur.</p>'+
+    table(["Continuous account","BTC","Adaptive rules","Adaptive Codex"],months)+
+    '<p>Binance perpetuals · '+study.votes.toLocaleString("en-US")+' unique historical reviews · Up to six reviews per UTC day per simulation. Monthly returns follow equity without restarting. Charts sample hourly. All decisions use completed five-minute bars. Prior analysis of these dates informed the strategy, so fresh paper results matter.</p>'+shadow+'</details>';
+}
 function render(){
   const past=isPast();
   $("forward").setAttribute("aria-pressed",!past);
   $("past").setAttribute("aria-pressed",past);
-  $("title").textContent=past?"Historical replays":"Forward test";
+  $("title").textContent=past?"Historical replays":feed?.live?.strategy==="adaptive"?"Adaptive forward test":"Forward test";
   $("selector").hidden=!past;
   $("books").hidden=true;
   if(!feed || !runs)return;
@@ -132,10 +171,11 @@ function render(){
   $("dash").hidden=!run;
   if(!run)return;
   compare();
+  studyPanel(past);
   $("source").textContent=(run.venue||"Hyperliquid")+" perpetuals · 5-minute candles · UTC";
   $("feed").innerHTML=past?stamp(run.start)+" – "+stamp(run.asof)+" "+new Date(run.asof*1000).getUTCFullYear()+" UTC":
     '<span class="dot '+(feed.status==="Connected"?"":"wait")+'"></span>'+esc(feed.status)+
-    " · "+(feed.codex?"Codex on":"Rules only")+" · Discord "+esc(feed.alerts||"off")+" · "+stamp(run.asof)+" UTC";
+    " · "+(feed.codex?(feed.ai?.calls>=6?"Codex daily limit":feed.ai?.reviewAfter>run.asof?"Codex paused":feed.reviewCheck==="Passed"&&!feed.ai?.reviewAt?"Codex test passed":"Codex on"):"Rules only")+" · Discord "+esc(feed.alerts||"off")+" · "+stamp(run.asof)+" UTC";
   $("alertsInfo").textContent=past?"Historical replays never send alerts.":"Discord · "+(feed.alerts||"Not configured")+". New simulated entries, exits, risk pauses and failed reviews are announced after the candle closes.";
   $("codexInfo").textContent=feed.codex?"Optional Codex CLI review is enabled for a separate book, with up to six requests per UTC day. Failed reviews skip the trade.":
     "Automatic Codex calls are off. To compare an additional paper account, stop this desk and use Start with Codex.cmd. This uses your Codex quota, up to six requests per UTC day.";
@@ -144,7 +184,7 @@ function render(){
   $("period").innerHTML=past?'<span class="badge">REPLAY</span>':[36,72,96].map(n=>button(n,n/12+"H",period===n)).join("");
   const c=run.scans.find(s=>s.symbol===symbol);
   $("chartTitle").textContent=past?"Account equity":symbol+"-PERP   ·   "+price(c.price);
-  $("chartSub").textContent=past?(run.venue||"Hyperliquid")+" · 5m · USD":"Hyperliquid · 5m · USD";
+  $("chartSub").textContent=past?(run.venue||"Hyperliquid")+(run.strategy==="adaptive"?" · hourly equity · USD":" · 5m · USD"):"Hyperliquid · 5m · USD";
   $("chartFoot").innerHTML=past?'<span>Start · '+stamp(run.start)+'</span><span>End · '+stamp(run.asof)+'</span>':
     '<span>Volume · '+c.volume.toFixed(2)+'×</span><span>15m range · '+price(c.low)+' – '+price(c.high)+'</span><span>'+c.reason+'</span>';
   $("download").href=offline?offline.csv[archive]:"/journal/"+(past?archive:screen)+".csv";
@@ -282,11 +322,11 @@ $("stop").onclick=async()=>{
 if(offline){
   feed={codex:false};
   runs=offline.runs;
-  if(runs.assisted)archive="assisted";
+  if(runs.sixRules)archive="sixRules";else if(runs.assisted)archive="assisted";
   $("forward").hidden=true;
   $("stop").parentElement.hidden=true;
   visit("past");
-  $("codexInfo").textContent="This offline report contains four fixed historical replays. The local PaperDesk app runs the forward test.";
+  $("codexInfo").textContent="This report contains fixed historical replays. The local PaperDesk app runs the forward test.";
 }else{
   poll();
   timer=setInterval(poll,15000);

@@ -75,7 +75,25 @@ def load_runs():
         bars = json.loads(fresh.read_text(encoding="utf8"))
         run = replay(bars, bars[6]["t"], bars[-1]["t"]+STEP)
         out["latest"] = dict(name="Latest 14 days · Rules", stats=metrics(run), **run)
-    return {k:out[k] for k in ("quarter","assisted","full","post","base","review","latest") if k in out}
+    from six_months import ARCHIVE,load
+    if ARCHIVE.exists():
+        study=load()
+        for mode,key in (("Rules","sixRules"),("Codex","sixCodex")):
+            out[key]=study["replays"][mode]
+        # One shared summary for the comparison panel. Keep raw feeds out of the browser.
+        out["sixRules"]["study"]={
+            "months":study["months"],"votes":study["votes"],"stress":study["stress"],
+            "periods":{k:{"start":v["start"],"end":v["end"],"btc":v["market"]["BTC"],
+                "runs":{variant:{m:a["stats"] for m,a in pair.items()} for variant,pair in v["runs"].items()}}
+                for k,v in study["periods"].items()}}
+        files=[DATA/(key+"_votes.json") for key in ("prior","quarter","recent")]
+        if all(path.exists() for path in files):
+            from six_months import describe
+            votes={t:v for path in files for t,v in json.loads(path.read_text(encoding="utf8")).items()}
+            out["sixRules"]["study"]["matched"]={
+                label:describe([t for t in out["sixRules"]["trades"] if votes[str(t["signal"])] in codes])
+                for label,codes in [("accept","A"),("reject","MBRW")]}
+    return {k:out[k] for k in ("sixRules","sixCodex","quarter","assisted","full","post","base","review","latest") if k in out}
 
 
 def utc(t):

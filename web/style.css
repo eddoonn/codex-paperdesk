@@ -75,6 +75,19 @@ footer{flex-wrap:wrap;font-size:11px}.rowbutton{padding:10px;font-size:12px}th,t
 .book span{display:block}.book>span{color:var(--text);font-weight:600}.book .entry{font-size:20px;letter-spacing:-.3px}
 .book .bookdetail{text-align:right;font-weight:500}.book small{display:block;margin-top:3px;font-weight:400;font-size:12px;letter-spacing:0}
 @media(min-width:900px){#selector:has(>:nth-child(6)){grid-template-columns:repeat(6,1fr)}.rowbutton{padding:12px}}
+@media(min-width:900px){#selector:has(>:nth-child(8)){grid-template-columns:repeat(4,1fr)}}
+#study{margin:0 0 17px;padding:16px 20px}
+#study h3 small{color:var(--muted);font-size:13px;font-weight:400}
+#study .study-scroll{overflow:auto;margin:10px 0}
+#study table{width:100%;white-space:nowrap;min-width:590px}
+#study td,#study th{text-align:right;padding:8px 10px;font-size:13px}
+#study th{font-size:12px}
+#study td:first-child,#study th:first-child{text-align:left;padding-left:0}
+#study p{font-size:13px;line-height:1.55;max-width:1080px;color:var(--muted)}
+#study summary{cursor:pointer;font-weight:500;color:var(--violet);margin-top:12px}
+#study details h3{margin-top:16px}
+#study td:nth-last-child(-n+2){font-weight:600}
+@media(max-width:650px){#study{padding:13px}#study h3 small{display:block}}
 @media(max-width:920px){.book{padding:12px}.book small{font-size:11px}.book .entry{font-size:17px}.book>span{font-size:13px}}
 @media(max-width:740px){.book{display:grid;grid-template-columns:1fr auto}.book .bookdetail{grid-column:1/-1;text-align:left;display:flex;align-items:center;gap:6px;justify-content:space-between}.book .entry{text-align:right}}
 @media(max-width:620px){#compare{gap:8px}.book{display:flex;flex-direction:column;align-items:flex-start;gap:9px}.book .entry,.book .bookdetail{text-align:left;display:block}.book .entry small{font-size:11px}.book .entry{font-size:20px}}

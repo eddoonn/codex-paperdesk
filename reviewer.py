@@ -1,5 +1,6 @@
 """Opt-in CLI review. No secrets, trading accounts or balances in the prompt."""
 import json
+import os
 import shutil
 import subprocess
 import tempfile
@@ -22,6 +23,33 @@ No forecasts or trading advice. Return only the required JSON.
 """
 
 
+def environment():
+    # The desk can outlive the desktop turn which launched it.
+    transient={"CODEX_MCP_PARENT_BINDING","CODEX_MCP_PARENT_PID","CODEX_APP_TOOLS_PIPE_PATH",
+               "CODEX_THREAD_ID","CODEX_SESSION_ID","CODEX_TOOL_CALL_ID",
+               "CODEX_INTERNAL_ORIGINATOR_OVERRIDE","PAPERDESK_DISCORD_WEBHOOK_URL"}
+    return {k:v for k,v in os.environ.items() if k.upper() not in transient}
+
+
+TEMPORARY = "Temporary CLI connection failure"
+
+
+def failure(result):
+    # Never persist stderr, which may include paths, unrelated plugin errors or credentials.
+    text="\n".join(line for line in (result.stderr or "").lower().splitlines()
+                   if "mcp" not in line and "shell_snapshot" not in line)
+    for needles,label in [
+        (("usage_limit","usage limit","rate_limit","rate limit","quota","status 429"),"Codex quota or rate limit"),
+        (("unauthorized","sign in","not logged in","401 unauthorized","refresh token"),"Check Codex CLI sign-in"),
+        (("schema",),"CLI schema error"),
+        (("unexpected argument","unrecognized option"),"Incompatible Codex CLI options"),
+        (("timeout","timed out","connection","stream disconnected","overloaded","status 50"),TEMPORARY)
+    ]:
+        if any(x in text for x in needles):
+            return label
+    return f"Codex CLI exit {result.returncode}"
+
+
 def judge(pick):
     exe = shutil.which("codex.cmd") or shutil.which("codex")
     if not exe:
@@ -32,37 +60,48 @@ def judge(pick):
         try:
             result = subprocess.run([exe, "exec", "--sandbox", "read-only", "--ephemeral",
                                      "--skip-git-repo-check", "--ignore-user-config",
-                                     "--output-schema", "vote.json", "-"],
+                                     "--disable","apps","--disable","plugins","--disable","shell_snapshot",
+                                     "--output-schema", "vote.json", "--output-last-message", "result.json", "-"],
+                                    env=environment(),
                                     cwd=folder, input=PROMPT + json.dumps(pick, allow_nan=False),
                                     capture_output=True, text=True, encoding="utf8", timeout=90,
                                     creationflags=getattr(subprocess,"CREATE_NO_WINDOW",0))
             if result.returncode:
-                return "Skip", "CLI failed. Check CLI sign-in and availability."
-            data = json.loads(result.stdout)
+                return "Skip", failure(result)
+            final=Path(folder,"result.json")
+            data = json.loads(final.read_text(encoding="utf8") if final.exists() else result.stdout)
             if (not isinstance(data, dict) or set(data) != {"decision","note"} or
                     data["decision"] not in ("Accept","Reject") or
                     not isinstance(data["note"], str) or not data["note"].strip()):
                 raise ValueError("Invalid verdict")
             return data["decision"], data["note"].strip()[:180]
-        except (OSError, subprocess.SubprocessError, ValueError):
+        except subprocess.TimeoutExpired:
+            return "Skip", "Codex review timed out"
+        except OSError:
+            return "Skip", "CLI process or file unavailable"
+        except (subprocess.SubprocessError, ValueError):
             return "Skip", "Review unavailable or invalid"
 
 
 def gate(state, pick):
     day = pick["t"]//86400
     if state.get("reviewDay") != day:
-        state.update(reviewDay=day, calls=0)
+        state.update(reviewDay=day, calls=0, reviewAfter=0)
     if state["calls"] >= LIMIT:
         return "Skip", "Daily review budget reached"
+    if pick["t"] < state.get("reviewAfter",0):
+        return "Skip","Review cooling down"
     if time.time() > pick["t"]+120:
         return "Skip", "Late signal"
     state["calls"] += 1
     vote = judge(pick)
     if (vote[0]=="Skip" and state["calls"]<LIMIT and time.time()<pick["t"]+155
-            and vote[1].startswith("CLI failed")):
+            and vote[1]==TEMPORARY):
         time.sleep(3)
         state["calls"]+=1
         vote=judge(pick)
     if time.time() >= pick["t"]+300:
-        return "Skip", "Review arrived after the entry deadline"
+        vote="Skip", "Review arrived after the entry deadline"
+    state.update(reviewStatus=vote[1] if vote[0]=="Skip" else "Connected",
+                 reviewAt=pick["t"],reviewAfter=pick["t"]+3600 if vote[0]=="Skip" else 0)
     return vote

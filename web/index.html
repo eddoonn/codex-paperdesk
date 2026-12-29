@@ -19,6 +19,7 @@
   </div>
   <div id="selector" hidden></div>
   <section id="compare" aria-label="Account comparison" hidden></section>
+  <section id="study" class="box" aria-label="Six-month comparison" hidden></section>
   <div id="dash" hidden>
     <section id="numbers" aria-label="Account metrics" class="box"></section>
     <div class="panels">
@@ -43,11 +44,14 @@
   <h3>When a setup qualifies</h3>
   <p>Every five minutes, check SOL, SUI and HYPE. The close must break the previous 15-minute high or low. Volume must reach 2.5× the previous six bars’ average, and BTC’s 15-minute move must agree or be flat.</p>
   <p>The highest volume multiple wins a tie between coins. Only one position can be open. An accepted signal waits one full bar before the simulated entry. Results appear after each candle closes.</p>
+  <h3>Adaptive entries · Six-month study and forward test</h3>
+  <p id="entryPolicy">The highest-ranked coin must be SOL or SUI. HYPE remains on the watchlist. Bitcoin must have gained at least 2% in seven days for longs or lost at least 2% for shorts. The coin’s 24-hour move must agree.</p>
+  <p>The candle range must be at most 1.5% of its close. A long must close in the top quarter of the candle and a short in the bottom quarter. The next five-minute candle must close beyond the same breakout level. Wait six hours after an exit. Each account allows two entries per UTC day. Older replays use the original rules.</p>
   <h3>How losses are limited</h3>
   <p>Size targets 0.5% account risk at a 1.5% stop, with a 2.5% target. Exposure stays below account equity. A 10% drawdown blocks new entries. Gaps and funding can increase losses.</p>
   <p>Each fill includes 0.045% fees and 0.03% adverse slippage. Funding uses published settlement rates. If both exits are touched within a candle, the stop takes priority. Replays close open trades at the end.</p>
   <h3>Codex review</h3>
-  <p id="codexInfo"></p><p>The 36-hour Codex replay uses sequential chat decisions. The three-month study uses anonymous, shuffled batches reviewed by Codex CLI. Live reviews evaluate one setup at a time.</p>
+  <p id="codexInfo"></p><p>The 36-hour Codex replay uses sequential chat decisions. The three- and six-month studies use anonymous, shuffled batches reviewed by Codex CLI. Live reviews evaluate one setup at a time. One temporary connection failure may be retried. The account skips trades on failure and waits an hour before trying again.</p>
   <p id="alertsInfo"></p>
   <div class="stop"><span>Stopping saves progress and ends local polling.</span><button id="stop">Stop desk</button></div>
 </dialog>

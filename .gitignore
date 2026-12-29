@@ -2,6 +2,10 @@
 data/*
 !data/replays.json.gz
 !data/quarter_votes.json
+!data/prior_votes.json
+!data/recent_votes.json
+!data/six.json.gz
+!data/six28.json.gz
 !data/pilot_votes.json
 *.tmp
 *.log

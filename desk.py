@@ -14,7 +14,8 @@ import alerts
 from engine import book, metrics, scan, tick
 from market import history, DATA, ROOT, STEP, save
 from replays import load_runs, export
-from reviewer import gate
+from reviewer import gate, judge
+from strategy import ADAPTIVE, STRATEGIES, LOOKBACK, direction
 
 HOST = "127.0.0.1"
 PORT = 8765
@@ -33,9 +34,12 @@ def latest():
     return (int(time.time())-15)//STEP*STEP
 
 
-def advance(previous, end, ai=False):
+def advance(previous, end, ai=False, strategy="original"):
+    if strategy not in STRATEGIES:
+        raise ValueError("Unknown strategy")
+    keep=LOOKBACK+1 if strategy in ADAPTIVE else 120
     if previous is None:
-        warm = history(end-96*STEP, end)
+        warm = history(end-(keep if strategy in ADAPTIVE else 96)*STEP, end)
         baseline = book(end)
         baseline["scans"] = scan(warm[-7:])
         previous = {"rows":warm, "live":baseline}
@@ -44,30 +48,44 @@ def advance(previous, end, ai=False):
     if start > end:
         raise ValueError("Local time precedes the saved session")
     rows = snap["rows"]
+    if strategy in ADAPTIVE and len(rows)<keep:
+        rows[:0]=history(start-keep*STEP,rows[0]["t"])
+    for k in ("live","ai"):
+        if k in snap and snap[k].get("strategy")!=strategy:
+            snap[k].update(strategy=strategy,strategySince=start)
     if start < end:
         new = history(start, end)
         for row in new:
             rows.append(row)
             late = row["t"]+STEP < end or time.time() > row["t"]+STEP+120
-            tick(snap["live"], rows[-7:], offline=late)
+            ctx=direction(rows,len(rows)-1) if strategy in ADAPTIVE else None
+            tick(snap["live"], rows[-7:], offline=late,context=ctx)
             if "ai" in snap:
                 a = snap["ai"]
-                tick(a, rows[-7:], review=lambda p: gate(a,p), offline=late or not ai)
-        snap["rows"] = rows[-120:]
+                tick(a, rows[-7:], review=lambda p: gate(a,p), offline=late or not ai,context=ctx)
+        snap["rows"] = rows[-keep:]
     if ai and "ai" not in snap:
         a = book(end)
+        a.update(strategy=strategy,strategySince=end)
         a["scans"] = snap["live"]["scans"]
         snap["ai"] = a
+    if "ai" in snap and snap["ai"].get("reviewDay")!=end//86400:
+        snap["ai"].update(reviewDay=end//86400,calls=0,reviewAfter=0)
+    if strategy in ADAPTIVE:
+        snap["trend"]=direction(rows,len(rows)-1)
+    else:
+        snap.pop("trend",None)
     return snap
 
 
-def monitor(ai):
+def monitor(ai, strategy):
     global session
     while not STOP_EVENT.is_set():
         try:
             end = latest()
-            if not session or session["live"]["asof"] != end or (ai and "ai" not in session):
-                updated = advance(session, end, ai)
+            if (not session or session["live"]["asof"] != end or (ai and "ai" not in session)
+                    or session["live"].get("strategy") != strategy):
+                updated = advance(session, end, ai, strategy)
                 if STOP_EVENT.is_set():
                     break
                 notifications = alerts.events(session, updated, int(time.time()))
@@ -106,7 +124,8 @@ def snapshot():
             for k in ("live","ai"):
                 if k in session:
                     obj[k] = summary(session[k])
-            obj["rows"] = session["rows"]
+            obj["rows"] = session["rows"][-120:]
+            obj["trend"] = session.get("trend")
             if session["live"]["asof"] < latest() and obj["status"] == "Connected":
                 obj.update(status="Updating",message="Waiting for synchronized data")
         return obj
@@ -165,7 +184,11 @@ def main():
     global session,runs
     parser = argparse.ArgumentParser()
     parser.add_argument("--open",action="store_true",help="Open local browser")
+    parser.add_argument("--strategy", choices=("adaptive","original"),default="adaptive",
+                        help="New paper entries only. Existing positions retain their exit rules.")
     parser.add_argument("--codex",action="store_true",help="Enable optional CLI reviewer in a second paper book")
+    parser.add_argument("--check-review",action="store_true",
+                        help="One diagnostic CLI request on a historical signal. Never opens a position.")
     args = parser.parse_args()
     try:
         server = ThreadingHTTPServer((HOST,PORT),Desk)
@@ -184,7 +207,16 @@ def main():
     if STATE.exists():
         session = json.loads(STATE.read_text(encoding="utf8"))
         runtime["lastFetch"] = int(STATE.stat().st_mtime)
-    worker = threading.Thread(target=monitor,args=(args.codex,),daemon=True)
+    if args.check_review:
+        sample=next((p for p in (session or {}).get("ai",{}).get("signals",[])
+                     if p.get("note","").startswith("CLI failed")),None)
+        sample=sample or runs["review"]["signals"][0]
+        fields=("symbol","price","side","high","low","volume","btc","bar","t")
+        decision,note=judge({k:sample[k] for k in fields})
+        runtime["reviewCheck"]=("Passed" if decision in ("Accept","Reject") else note)
+        runtime["reviewCheckAt"]=int(time.time())
+        print("Reviewer check",runtime["reviewCheck"],flush=True)
+    worker = threading.Thread(target=monitor,args=(args.codex,args.strategy),daemon=True)
     worker.start()
     print("PaperDesk simulation only", HOME, flush=True)
     if args.open:

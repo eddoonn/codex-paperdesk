@@ -1,6 +1,7 @@
 """Deterministic paper portfolio. A reviewer can veto a qualifying setup, never set size."""
 from math import floor
 from market import COINS, STEP
+from strategy import ADAPTIVE, STRATEGIES, LOOKBACK, blocked, direction, held
 
 START = 150.0
 RISK = 0.005
@@ -107,12 +108,21 @@ def manage(state, row, final):
         exit_position(state, c, end, "Window end")
 
 
-def tick(state, window, review=None, final=False, offline=False):
+def tick(state, window, review=None, final=False, offline=False, context=None):
     """Process one new closed bar. A planned entry waits a full 5m for review."""
     row = window[-1]
     if state["asof"] != row["t"] or any(b["t"]-a["t"] != STEP for a,b in zip(window,window[1:])):
         raise ValueError("Duplicate or missing candle")
+    plan=state["pending"]
+    if plan and plan.get("confirm") and row["t"]==plan["t"]:
+        if not held(plan,row):
+            state["signals"][-1].update(decision="Unconfirmed",note="Next close back inside breakout level")
+            state["pending"]=None
+        else:
+            plan["confirmed"]=True
     if state["pending"] and state["pending"]["t"]+STEP <= row["t"]:
+        if plan.get("confirm") and not plan.get("confirmed"):
+            raise ValueError("Missing confirmation candle")
         if not enter(state, state["pending"], row):
             state["signals"][-1]["decision"] = "Below minimum"
         state["pending"] = None
@@ -133,25 +143,40 @@ def tick(state, window, review=None, final=False, offline=False):
         return
     if not pick or state["pending"] or state["position"]:
         return
+    mode=state.get("strategy","original")
     decision, note = "Accept", "Rules passed"
     if state["paused"]:
         decision, note = "Brake", "10% drawdown limit reached"
     elif offline:
         decision, note = "Missed", "Late data or desk offline"
+    elif reason := blocked(mode,pick,context,state):
+        decision, note = "Filter", reason
     elif review:
         decision, note = review(dict(pick))
-    state["signals"].append({**pick, "decision": decision, "note": note})
+    signal={**pick, "decision": decision, "note": note}
+    if mode in ADAPTIVE:
+        signal.update(btc7=context["btc7"],coin24=context["daily"][pick["symbol"]],
+                      reviewed=bool(review and decision in ("Accept","Reject")))
+    state["signals"].append(signal)
     if decision == "Accept":
         state["pending"] = dict(pick)
+        if mode in ADAPTIVE:
+            state["pending"]["confirm"]=True
 
 
-def replay(rows, start, end, review=None):
-    sample = [r for r in rows if start-6*STEP <= r["t"] < end]
-    if len(sample) != (end-start)//STEP+6:
+def replay(rows, start, end, review=None, *, strategy="original"):
+    if strategy not in STRATEGIES:
+        raise ValueError("Unknown strategy")
+    n=LOOKBACK if strategy in ADAPTIVE else 6
+    sample = [r for r in rows if start-n*STEP <= r["t"] < end]
+    if (len(sample) != (end-start)//STEP+n or
+            any(r["t"]!=start+(i-n)*STEP for i,r in enumerate(sample))):
         raise ValueError("Incomplete replay range")
     state = book(start)
-    for i in range(6, len(sample)):
-        tick(state, sample[i-6:i+1], review, final=i == len(sample)-1)
+    state["strategy"]=strategy
+    for i in range(n, len(sample)):
+        context=direction(sample,i) if strategy in ADAPTIVE else None
+        tick(state, sample[i-6:i+1], review, final=i == len(sample)-1,context=context)
     return state
 
 

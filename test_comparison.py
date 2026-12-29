@@ -76,7 +76,7 @@ class Comparison(unittest.TestCase):
 
     def test_cli_transient_error(self):
         with patch("reviewer.time.time",return_value=T+15),patch("reviewer.time.sleep"),patch(
-            "reviewer.judge",side_effect=[("Skip","CLI failed."),("Accept","OK")]):
+            "reviewer.judge",side_effect=[("Skip",reviewer.TEMPORARY),("Accept","OK")]):
             state={}
             self.assertEqual(reviewer.gate(state,{"t":T})[0],"Accept")
             self.assertEqual(state["calls"],2)

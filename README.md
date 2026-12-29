@@ -20,6 +20,47 @@ Use **Rules → Stop desk** before changing mode. Keep the process running and t
 - The [Codex CLI](https://developers.openai.com/codex/noninteractive/) must be signed in and available on PATH for the reviewed account. The CLI runs with a read-only sandbox and gets one public market snapshot, with no account information in the prompt. Each UTC day allows up to six live review attempts, including a possible retry on CLI failure. Reviews consume the user's quota. Failed, late, invalid and over-budget reviews skip the entry. The rules-only account continues independently.
 - When the computer is offline, previously planned paper entries and exits are reconciled against available candles. New signals more than two minutes late are skipped. After a gap longer than 4,900 bars, archive the stopped desk's forward file outside this folder before starting a fresh run. Do not compare unequal periods or skipped opportunities as though they were matched.
 
+## Adaptive forward test
+
+New entries now use the adaptive strategy. The two books retain their previous balances, pending entries, open positions, stops, targets and drawdown history. Use `--strategy original` to return to the former entry rules. The account totals span the change. The local state stores the new strategy's start time as `strategySince`.
+
+The original breakout conditions below still select one top-ranked candidate. The adaptive filter applies these additional checks before spending a review.
+
+1. Skip the bar if HYPE ranks first. Keep SOL and SUI eligible.
+2. Allow longs when the seven-day BTC change is at least +2%, and shorts when it is at most −2%. Otherwise stay flat. The coin's 24-hour return must agree with the direction. Each change uses closed five-minute candles.
+3. Require a high-to-low range no larger than 1.5% of the close. A bullish breakout must close in the top quarter of its candle, a bearish breakout in the bottom quarter.
+4. Wait six hours after an exit before accepting another signal and allow at most two fills per UTC day. Use the scheduled entry time to determine the day.
+5. If accepted, the next candle must close beyond the original breakout level. A failed confirmation cancels the pending entry. It still counts against any review budget spent.
+
+For one diagnostic review, start with `python -B desk.py --codex --check-review`. This uses one extra CLI request on a historical signal, leaves the simulated trade history untouched and reports the result in the local app. A successful test does not guarantee that future reviews will be available. The reviewer discards stale desktop session bindings, disables plugin startup, and checks a separate structured output file. Only a temporary connection error can trigger one immediate retry. Following an unsuccessful review the account waits an hour before trying again, subject to the daily cap. Failure messages omit raw CLI output. The counter resets at 00:00 UTC.
+
+## Six-month comparison
+
+**29 June to 29 December 2026, 00:00 UTC, end exclusive**. Each account starts with $150. The 183 days contain 52,704 complete five-minute candles per market, with a separate seven-day lookback. The market and funding series come from [Binance USD-M perpetuals](https://developers.binance.com/en/docs/catalog/core-trading-derivatives-trading-usd-s-m-futures/api/rest-api/market-data). The paper feed uses Hyperliquid. Fees, sizing, funding and execution assumptions are the same as in the original study.
+
+| Period | BTC | Original rules | Original Codex | Adaptive rules | Adaptive Codex |
+|---|---:|---:|---:|---:|---:|
+| Continuous | −17.72% | −9.26% | −9.13% | −3.08% | −10.11% |
+| 29 Jun–29 Sep | +40.15% | −9.26% | −9.13% | −3.16% | −6.64% |
+| 29 Sep–29 Dec | −41.29% | −8.76% | −7.76% | +0.09% | +1.57% |
+
+Each shorter replay starts fresh. The continuous adaptive Codex account stopped taking new trades on 30 October at 08:15 UTC after hitting its drawdown brake. Rules closed 122 trades and ended at $145.37. Codex closed 73 and ended at $134.84. With HYPE included, the two adaptive accounts returned −9.26% and −9.82%. The prior short-only candidate lost 10.44% and 10.40%. With twice the base fees and slippage the adaptive accounts returned −8.78% and −10.00%.
+
+The simulation used 4,632 precomputed, blinded opinions, capped at six eligible reviews per day in each replay. It requested 110 opinions in the continuous adaptive Codex account. As a diagnostic, applying all saved judgments to the adaptive rules account's 122 executed trades would label 103 trades as accepts (−$12.44) and 19 as rejects (+$7.81). This holds fills and size constant. Each separate simulation has its own position and risk history.
+
+The review process and the strategy's performance are separate questions. Both revised accounts lost money over six months. Quarterly labels describe the observed BTC move, while trade direction uses only prior data. Earlier research on these dates influenced asset selection. The results are retrospective.
+
+To reproduce the two cutoffs from these market caches and frozen decisions, run the commands below. Add `--fetch` to the first command when the public market data files are missing. The commands make no new model calls and never send notifications.
+
+```sh
+python -B six_months.py
+python -B six_months.py --as-of 28
+python -B report.py
+python -B -m unittest discover
+```
+
+Use `data/six_trades.csv` for the 29th and `data/six28_trades.csv` for the original cutoff one day earlier. Filter by period, strategy and account before summing. The periods overlap. The strategy keys are `original`, `short` (short-only), `all` (adaptive including HYPE) and `adaptive` (adaptive excluding HYPE). Each journal includes the entry and exit prices after slippage, fees, signed funding and net P&L in USD. The dated archives contain hourly equity sampled from the five-minute simulation, plus the monthly and cost checks.
+
 ## Three-month comparison
 
 **28 September 2026 00:00 through 28 December 2026 00:00 UTC, end exclusive.** This covers 91 complete days, 26,208 five-minute candles per symbol, plus six warm-up bars. All prices and funding for this comparison are [Binance USD-M perpetual market data](https://developers.binance.com/en/docs/catalog/core-trading-derivatives-trading-usd-s-m-futures/api/rest-api/market-data). The [Hyperliquid public endpoint](https://hyperliquid.gitbook.io/hyperliquid-docs/for-developers/api/info-endpoint) used for the live test returns only the most recent 5,000 bars. The two venues have different prices and volume. The same modeled fees and position increments were used for both experiments.
